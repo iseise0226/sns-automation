@@ -90,6 +90,12 @@ async function main() {
     console.log(`Done ${done.length}/${queue.length}. Next: ${label(next)} at ${next.at}`);
     return;
   }
+  if (process.env.QUEUE_SCHEDULED === '1') {
+    // 15分おきの確認時刻にそろわないよう、出す直前に0〜13分ランダムに待つ
+    const waitMs = Math.floor(Math.random() * 13 * 60 * 1000);
+    console.log(`Waiting ${Math.round(waitMs / 60000)} min before posting ${label(next)}`);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
   const id = await publish(token, account.id, next.text);
   console.log(`Published ${label(next)} (${done.length + 1}/${queue.length}): ${id}`);
 }
