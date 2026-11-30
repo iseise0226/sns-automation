@@ -1,0 +1,37 @@
+name: ise_satoshi Threads - 手書き投稿の予約
+
+on:
+  schedule:
+    # JST 朝8時・昼12時・夜20時の前後を15分おきに確認し、時刻を過ぎた未投稿を1本だけ出す
+    # UTC 23,0 = JST 8,9 / UTC 3,4 = JST 12,13 / UTC 11,12 = JST 20,21
+    - cron: '7,22,37,52 23,0,3,4,11,12 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dryrun = 一覧表示, verify = トークン確認だけ, publish = 時刻を過ぎた次の1本を投稿'
+        required: true
+        default: 'verify'
+        type: choice
+        options: ['dryrun', 'verify', 'publish']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ise-satoshi-threads-queue
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Post next queued Threads text
+        env:
+          THREADS_TOKEN_ISE_SATOSHI: ${{ secrets.THREADS_TOKEN_ISE_SATOSHI }}
+          QUEUE_MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode }}
+        run: node scripts/ise-satoshi-threads-queue.js
