@@ -1,0 +1,59 @@
+name: スレッズ予約投稿の時計
+
+# GitHubの定時実行(schedule)は1日1〜2回しか動かないことがあるので、
+# 「20分待つ → 時刻を過ぎた投稿を出す → 次の自分を予約する」をくり返す。
+# 待ち時間は environment「threads-clock」の wait timer（待っている間は計算機を使わない）。
+# 予約がすべて終わって1日たつと自分で止まる。新しい予約を足したら手動で1回動かす。
+on:
+  schedule:
+    # くり返しが途切れたときの復旧用
+    - cron: '13 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: threads-clock
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: threads-clock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            data
+            scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check queues
+        id: check
+        run: |
+          node -e '
+          const active = (f) => Math.max(...require("./data/" + f).map((x) => Date.parse(x.at))) > Date.now() - 864e5;
+          const a = active("ise_satoshi_threads_queue.json"), b = active("kodomo_hoshiyomi_threads_queue.json");
+          require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `ise=${a}\nkodomo=${b}\nany=${a || b}\n`);
+          console.log({ ise_satoshi: a, kodomo_hoshiyomi: b });'
+      - name: Schedule next tick
+        if: always() && steps.check.outputs.any != 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run threads-clock.yml -R "$GITHUB_REPOSITORY" --ref main
+      - name: ise_satoshi
+        if: always() && steps.check.outputs.ise == 'true'
+        env:
+          THREADS_TOKEN_ISE_SATOSHI: ${{ secrets.THREADS_TOKEN_ISE_SATOSHI }}
+          QUEUE_MODE: publish
+        run: node scripts/ise-satoshi-threads-queue.js
+      - name: kodomo_hoshiyomi
+        if: always() && steps.check.outputs.kodomo == 'true'
+        env:
+          THREADS_TOKEN_KODOMO_HOSHIYOMI: ${{ secrets.THREADS_TOKEN_KODOMO_HOSHIYOMI }}
+          QUEUE_MODE: publish
+        run: node scripts/kodomo-hoshiyomi-threads-queue.js
