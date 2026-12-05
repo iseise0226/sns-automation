@@ -44,9 +44,10 @@ async function recentTexts(token, userId) {
   const res = await request(`https://graph.threads.net/v1.0/${userId}/threads?${query}`);
   if (res.status !== 200) throw new Error(`Threads history failed (${res.status}): ${res.json.error?.message || ''}`);
   const items = res.json.data || [];
+  const queued = new Set(queue.map((item) => norm(item.text)));
   return {
     posted: new Set(items.map((item) => norm(item.text))),
-    lastAt: Math.max(0, ...items.map((item) => new Date(item.timestamp).getTime() || 0)),
+    lastAt: Math.max(0, ...items.filter((item) => queued.has(norm(item.text))).map((item) => new Date(item.timestamp).getTime() || 0)),
   };
 }
 
@@ -96,6 +97,13 @@ async function main() {
   }
   if (new Date(next.at).getTime() > Date.now()) {
     console.log(`Done ${done.length}/${queue.length}. Next: ${label(next)} at ${next.at}`);
+    return;
+  }
+  // 夜中（22:45〜7:00）は出さない。定時実行が遅れて明け方に動くことがあるため
+  const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const minutes = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  if (minutes < 7 * 60 || minutes > 22 * 60 + 45) {
+    console.log(`Done ${done.length}/${queue.length}. Night time, not posting.`);
     return;
   }
   // 遅れた分がたまっても続けて出さないよう、前の投稿から3時間は空ける
