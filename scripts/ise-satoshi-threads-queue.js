@@ -43,7 +43,12 @@ async function recentTexts(token, userId) {
   const query = new URLSearchParams({ fields: 'id,text,timestamp', limit: '50', access_token: token });
   const res = await request(`https://graph.threads.net/v1.0/${userId}/threads?${query}`);
   if (res.status !== 200) throw new Error(`Threads history failed (${res.status}): ${res.json.error?.message || ''}`);
-  return new Set((res.json.data || []).map((item) => norm(item.text)));
+  const items = res.json.data || [];
+  const queued = new Set(queue.map((item) => norm(item.text)));
+  return {
+    posted: new Set(items.map((item) => norm(item.text))),
+    lastAt: Math.max(0, ...items.filter((item) => queued.has(norm(item.text))).map((item) => new Date(item.timestamp).getTime() || 0)),
+  };
 }
 
 async function publish(token, userId, text) {
@@ -78,7 +83,7 @@ async function main() {
   }
   if (mode !== 'publish') throw new Error('QUEUE_MODE must be dryrun, verify, or publish');
 
-  const posted = await recentTexts(token, account.id);
+  const { posted, lastAt } = await recentTexts(token, account.id);
   const done = queue.filter((item) => posted.has(norm(item.text)));
   // 順番を守り、時刻を過ぎた未投稿のうち一番早い1本だけ出す（取りこぼしは次の回で1本ずつ追いつく）
   const next = queue.find((item) => !posted.has(norm(item.text)));
@@ -88,6 +93,18 @@ async function main() {
   }
   if (new Date(next.at).getTime() > Date.now()) {
     console.log(`Done ${done.length}/${queue.length}. Next: ${label(next)} at ${next.at}`);
+    return;
+  }
+  // 夜中（22:45〜7:00）は出さない。定時実行が遅れて明け方に動くことがあるため
+  const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const minutes = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  if (minutes < 7 * 60 || minutes > 22 * 60 + 45) {
+    console.log(`Done ${done.length}/${queue.length}. Night time, not posting.`);
+    return;
+  }
+  // 遅れた分がたまっても続けて出さないよう、前の投稿から3時間は空ける
+  if (Date.now() - lastAt < 3 * 60 * 60 * 1000) {
+    console.log(`Done ${done.length}/${queue.length}. Last post was less than 3 hours ago.`);
     return;
   }
   if (process.env.QUEUE_SCHEDULED === '1') {
