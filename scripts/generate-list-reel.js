@@ -437,7 +437,7 @@ async function main() {
   execFileSync('git', ['add', 'data/wf4_used_ids', 'data/wf4_last_run.json', 'data/wf4_list_topics']);
   try {
     execFileSync('git', ['commit', '-m', `chore: WF4 ${account} list-reel ${today}`]);
-    execFileSync('git', ['pull', '--rebase']);
+    execFileSync('git', ['pull', '--rebase', '--autostash']);
     execFileSync('git', ['push']);
   } catch (e) {
     console.log('no changes to commit or push failed:', e.message);

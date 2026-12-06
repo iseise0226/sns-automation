@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { execFileSync, spawn } = require('child_process');
+const { createContainerWithUpload } = require('./ig-direct-upload');
 
 function req(url, options, body) {
   return new Promise((resolve, reject) => {
@@ -375,14 +376,18 @@ function uploadPublic(videoPath) {
 // ストーリーズはmedia_type=STORIES。フィードと違いcaptionフィールドは無い(動画内の文字が全て)
 async function postStory(igUserId, videoPath) {
   const igToken = (process.env[`IG_TOKEN_${process.env.WF4_ACCOUNT_UPPER}`] || '').trim();
-  const publicUrl = uploadPublic(videoPath);
-  const sizeMb = (fs.statSync(videoPath).size / 1024 / 1024).toFixed(1);
-  console.log(`upload: ${publicUrl} (${sizeMb}MB)`);
-
-  const createUrl = `https://graph.facebook.com/v23.0/${igUserId}/media`;
-  const container = JSON.parse(
-    execFileSync('curl', ['-s', '-X', 'POST', createUrl, '-d', 'media_type=STORIES', '-d', `video_url=${encodeURIComponent(publicUrl)}`, '-d', `access_token=${igToken}`]).toString()
-  );
+  let container;
+  try {
+    // まずInstagramへ直接アップロード(一時置き場が2026-12-04から使えないため)
+    container = { id: createContainerWithUpload({ igUserId, token: igToken, videoPath, params: { media_type: 'STORIES' } }) };
+  } catch (e) {
+    console.log('direct upload error, 一時置き場で再試行:', e.message.slice(0, 200));
+    const publicUrl = uploadPublic(videoPath);
+    const createUrl = `https://graph.facebook.com/v23.0/${igUserId}/media`;
+    container = JSON.parse(
+      execFileSync('curl', ['-s', '-X', 'POST', createUrl, '-d', 'media_type=STORIES', '-d', `video_url=${encodeURIComponent(publicUrl)}`, '-d', `access_token=${igToken}`]).toString()
+    );
+  }
   if (!container.id) throw new Error(`container failed: ${JSON.stringify(container)}`);
 
   let statusCode = 'IN_PROGRESS';
