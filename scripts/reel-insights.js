@@ -8,7 +8,7 @@ const G = 'https://graph.facebook.com/v23.0';
 const get = async (u) => (await fetch(u + (u.includes('?') ? '&' : '?') + 'access_token=' + encodeURIComponent(token))).json();
 const METRICS = ['views', 'reach', 'likes', 'comments', 'saved', 'shares', 'follows', 'profile_visits', 'ig_reels_avg_watch_time', 'ig_reels_video_view_total_time', 'reels_skip_rate'];
 (async () => {
-  const list = await get(`${G}/${igUserId}/media?fields=id,timestamp,caption,media_product_type,permalink&limit=${limit}`);
+  const list = await get(`${G}/${igUserId}/media?fields=id,timestamp,caption,media_product_type,permalink,like_count,comments_count&limit=${limit}`);
   if (!list.data) throw new Error(JSON.stringify(list));
   const rows = [];
   for (const m of list.data) {
