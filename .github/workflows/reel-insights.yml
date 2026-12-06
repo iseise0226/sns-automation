@@ -1,0 +1,26 @@
+name: Reel insights (読むだけ)
+
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        default: "satoshi_mindset"
+      limit:
+        default: "40"
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - env:
+          IG_TOKEN_SATOSHI_MINDSET: ${{ secrets.IG_TOKEN_SATOSHI_MINDSET }}
+        run: node scripts/reel-insights.js ${{ github.event.inputs.account }} ${{ github.event.inputs.limit }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reel-insights
+          path: out
+          retention-days: 1
