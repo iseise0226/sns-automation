@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { execFileSync } = require('child_process');
+const { createContainerWithUpload } = require('./ig-direct-upload');
 
 const ITEM_COUNT = 5;
 const SLIDE_SECONDS = 5;
@@ -354,17 +355,24 @@ function uploadPublic(videoPath) {
 
 async function postReel(account, igUserId, videoPath, caption) {
   const igToken = (process.env[`IG_TOKEN_${account.toUpperCase()}`] || '').trim();
-  const publicUrl = uploadPublic(videoPath);
   const curlJson = (args) => JSON.parse(execFileSync('curl', ['-s', ...args]).toString());
-  const container = curlJson([
-    '-X', 'POST', `https://graph.facebook.com/v23.0/${igUserId}/media`,
-    '-d', 'media_type=REELS',
-    '-d', `video_url=${encodeURIComponent(publicUrl)}`,
-    '-d', `caption=${encodeURIComponent(caption)}`,
-    // 一覧が出ている1秒地点を表紙にする
-    '-d', 'thumb_offset=1000',
-    '-d', `access_token=${igToken}`,
-  ]);
+  const params = { media_type: 'REELS', caption, thumb_offset: 1000 }; // 一覧が出ている1秒地点を表紙にする
+  let container;
+  try {
+    // まずInstagramへ直接アップロード(一時置き場を使わない)
+    container = { id: createContainerWithUpload({ igUserId, token: igToken, videoPath, params }) };
+  } catch (e) {
+    console.log('direct upload error, 一時置き場で再試行:', e.message.slice(0, 200));
+    const publicUrl = uploadPublic(videoPath);
+    container = curlJson([
+      '-X', 'POST', `https://graph.facebook.com/v23.0/${igUserId}/media`,
+      '-d', 'media_type=REELS',
+      '-d', `video_url=${encodeURIComponent(publicUrl)}`,
+      '-d', `caption=${encodeURIComponent(caption)}`,
+      '-d', 'thumb_offset=1000',
+      '-d', `access_token=${igToken}`,
+    ]);
+  }
   if (!container.id) throw new Error(`container failed: ${JSON.stringify(container)}`);
   let statusCode = 'IN_PROGRESS';
   for (let i = 0; i < 20 && statusCode !== 'FINISHED'; i++) {
