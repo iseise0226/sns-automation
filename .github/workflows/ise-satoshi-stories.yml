@@ -15,7 +15,7 @@ on:
     # JST 9:00–11:45. The planner picks one randomized time in this window.
     - cron: '*/15 0-2 * * *'
 permissions:
-  contents: read
+  contents: write  # IG投稿用の動画をリリース ig-media-temp に一時的に置くため
 jobs:
   story:
     runs-on: ubuntu-latest
@@ -49,6 +49,7 @@ jobs:
         run: node scripts/ise-satoshi/publish-ise-satoshi-story.js
         env:
           IG_TOKEN_ISE_SATOSHI: ${{ secrets.IG_TOKEN_ISE_SATOSHI }}
+          GH_TOKEN: ${{ github.token }}
           IG_USER_ID: '17841401793428016'
       - name: Record successful scheduled post
         if: github.event_name == 'schedule' && steps.plan.outputs.should_post == 'true' && steps.posted.outputs.cache-hit != 'true'

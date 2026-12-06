@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { execFileSync } = require('child_process');
-const { createContainerWithUpload } = require('./ig-direct-upload');
+const { hostOnGithubRelease } = require('./ig-direct-upload');
 
 const DRIVE_FOLDER_ID = '11fhjTVz2GBSd25TfAtrJ7Wib3HadpQeu';
 const IG_USER_ID = '17841459524471370';
@@ -190,18 +190,27 @@ function uploadPublic(videoPath) {
 }
 
 async function publishStory(videoPath, token) {
-  let container;
+  // Instagram-login Stories reject direct uploads and need video_url. The temporary hosts stopped working on
+  // 2026-12-04, so park the file on this public repo's "ig-media-temp" release and delete it afterwards.
+  let hosted;
   try {
-    // Upload straight to Instagram first: the temporary hosts stopped working on 2026-12-04.
-    container = { id: createContainerWithUpload({ igUserId: IG_USER_ID, token, videoPath, params: { media_type: 'STORIES' }, host: 'https://graph.instagram.com' }) };
+    hosted = hostOnGithubRelease(videoPath);
   } catch (e) {
-    console.log('Direct upload failed, falling back to temporary hosts:', e.message.slice(0, 200));
-    const videoUrl = uploadPublic(videoPath);
-    const form = new URLSearchParams({ media_type: 'STORIES', video_url: videoUrl, access_token: token });
-    const create = await request(`https://graph.instagram.com/v23.0/${IG_USER_ID}/media`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
-    container = JSON.parse(create.body.toString());
-    if (!container.id) throw new Error(`Story container failed: ${create.status} ${container.error?.message || ''}`.trim());
+    console.log('GitHub release hosting failed, falling back to temporary hosts:', e.message.slice(0, 200));
+    hosted = { url: uploadPublic(videoPath), cleanup() {} };
   }
+  try {
+    return await publishFromUrl(hosted.url, token);
+  } finally {
+    hosted.cleanup();
+  }
+}
+
+async function publishFromUrl(videoUrl, token) {
+  const form = new URLSearchParams({ media_type: 'STORIES', video_url: videoUrl, access_token: token });
+  const create = await request(`https://graph.instagram.com/v23.0/${IG_USER_ID}/media`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+  const container = JSON.parse(create.body.toString());
+  if (!container.id) throw new Error(`Story container failed: ${create.status} ${container.error?.message || ''}`.trim());
   for (let i = 0; i < 20; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 6000));
     const state = await request(`https://graph.instagram.com/v23.0/${container.id}?fields=status_code&access_token=${encodeURIComponent(token)}`);

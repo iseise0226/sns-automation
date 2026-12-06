@@ -27,7 +27,7 @@ on:
         options: ['false', 'true']
 
 permissions:
-  contents: read
+  contents: write  # IG投稿用の動画をリリース ig-media-temp に一時的に置くため
   id-token: write
 
 concurrency:
@@ -56,6 +56,7 @@ jobs:
         env:
           GDRIVE_TOKEN: ${{ steps.auth.outputs.access_token }}
           IG_TOKEN_SEIRA_NOIR_AI: ${{ secrets.IG_TOKEN_SEIRA_NOIR_AI }}
+          GH_TOKEN: ${{ github.token }}
           NOIR_DRYRUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dryrun == 'true' && '1' || '0' }}
           NOIR_SLOT: ${{ github.event_name == 'workflow_dispatch' && inputs.slot || '' }}
           NOIR_STORY_SCHEDULED: ${{ (github.event_name == 'schedule' || inputs.catchup == 'true') && '1' || '0' }}

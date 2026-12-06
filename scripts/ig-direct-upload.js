@@ -40,4 +40,30 @@ function createContainerWithUpload({ igUserId, token, videoPath, params, host = 
   return container.id;
 }
 
-module.exports = { createContainerWithUpload };
+// Instagramログイン方式(graph.instagram.com)のストーリーは直接アップロードを受け付けず、video_urlが必須。
+// そのため動画をこのリポジトリ(公開)のリリース「ig-media-temp」に一時的に添付し、そのURLを渡す。
+// Actions側で GH_TOKEN と permissions: contents: write が必要。投稿が終わったら cleanup() で消す。
+const GITHUB_RELEASE_TAG = 'ig-media-temp';
+
+function hostOnGithubRelease(videoPath) {
+  const repo = process.env.GITHUB_REPOSITORY || 'iseise0226/sns-automation';
+  const name = `ig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp4`;
+  const tmp = require('path').join(require('os').tmpdir(), name);
+  fs.copyFileSync(videoPath, tmp);
+  execFileSync('gh', ['release', 'upload', GITHUB_RELEASE_TAG, tmp, '--clobber', '-R', repo], { stdio: 'inherit', timeout: 600000 });
+  fs.unlinkSync(tmp);
+  const url = `https://github.com/${repo}/releases/download/${GITHUB_RELEASE_TAG}/${name}`;
+  console.log(`hosted on GitHub release: ${url}`);
+  return {
+    url,
+    cleanup() {
+      try {
+        execFileSync('gh', ['release', 'delete-asset', GITHUB_RELEASE_TAG, name, '-y', '-R', repo], { stdio: 'inherit', timeout: 120000 });
+      } catch (e) {
+        console.log('release asset cleanup failed:', e.message.slice(0, 200));
+      }
+    },
+  };
+}
+
+module.exports = { createContainerWithUpload, hostOnGithubRelease };
