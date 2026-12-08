@@ -20,7 +20,11 @@ const METRICS = ['views', 'reach', 'likes', 'comments', 'saved', 'shares', 'foll
     rows.push(row);
   }
   const acc = await get(`${G}/${igUserId}/insights?metric=reach&period=day&since=${Math.floor(Date.now() / 1000) - 29 * 86400}&until=${Math.floor(Date.now() / 1000)}`);
+  const perms = await get(`${G}/me/permissions`);
+  const app = await get(`${G}/app?fields=id,name`);
+  const me = await get(`${G}/me?fields=id,name`);
   fs.mkdirSync('out', { recursive: true });
+  fs.writeFileSync('out/token_info.json', JSON.stringify({ perms, app, me }, null, 1));
   fs.writeFileSync('out/reel_insights.json', JSON.stringify({ account, rows, accountReach: acc.data?.[0]?.values || acc }, null, 1));
   console.log('rows:', rows.length);
 })().catch((e) => { console.error(e.message); process.exit(1); });
