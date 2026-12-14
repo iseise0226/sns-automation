@@ -1,0 +1,41 @@
+name: Drama Reel (doki2_drama / otona_kyun_drama)
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        description: 'Instagram account'
+        type: choice
+        options: ['doki2_drama', 'otona_kyun_drama']
+      mode:
+        description: 'check = token check only / post = publish reel'
+        type: choice
+        options: ['check', 'post']
+        default: 'check'
+      tag:
+        description: 'Release tag that holds video.mp4 / cover.jpg / caption.txt (post only)'
+        required: false
+        default: ''
+permissions:
+  contents: write
+concurrency:
+  group: drama-reel-${{ inputs.account }}
+  cancel-in-progress: false
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/drama
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node scripts/drama/publish-drama-reel.js
+        env:
+          ACCOUNT: ${{ inputs.account }}
+          MODE: ${{ inputs.mode }}
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          IG_TOKEN_DOKI2_DRAMA: ${{ secrets.IG_TOKEN_DOKI2_DRAMA }}
+          IG_TOKEN_OTONA_KYUN_DRAMA: ${{ secrets.IG_TOKEN_OTONA_KYUN_DRAMA }}
